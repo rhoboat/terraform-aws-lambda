@@ -1,0 +1,120 @@
+<!-- Frontmatter
+type: service
+name: Lambda Container Entrypoint Command
+description: Container entrypoint command for Lambda functions to securely manage secrets.
+category: secrets
+cloud: aws
+tags: ["lambda"]
+license: gruntwork
+built-with: go
+-->
+
+# Lambda Container Entrypoint Command
+
+This module contains a Go CLI (`run-lambda-entrypoint`) that wraps any container Lambda runtime interface client. The
+primary feature of this CLI is to provide a secure way to inject secrets from Secrets Manager as environment variables
+to the lambda runtime. This entrypoint will pull the provided secrets manager entry and map each key-value pair in the
+secrets manager entry to environment variables that are injected into the lambda runtime.
+
+This module only includes an entrypoint CLI. If you are looking for a module to deploy container based Lambda functions,
+refer to the [lambda](../lambda) module.
+
+
+## Motivation
+
+Lambda functions do not have native support for Secrets Manager. To work around this, many frameworks such as
+[serverless](https://www.serverless.com/) rely on reading the secrets at deploy time and configuring them in the
+environment variable settings of the Lambda function (see [this guide from Serverless for
+example](https://www.serverless.com/blog/aws-secrets-management/)).
+
+However, environment variable settings are exposed in plain text in the Lambda function metadata. This means that anyone
+who has read access to the Lambda function metadata can retrieve the secrets being configured in plain text, by passing
+the encryption guarantees of Secrets Manager!
+
+The canonical way to avoid this is to bake the secrets reading setup into the application itself, which adds overhead to
+the configuration system for the serverless applications. This module allows users to delegate this responsibility of
+retrieving secrets from secrets manager to an external script without modifying their application (assuming the
+application can be configured with environment variables).
+
+
+## Features
+
+- Expose secrets from Secrets Manager as environment variables to the Lambda function.
+- Only leaks the Secrets Manager ARN to Lambda function configuration settings, and not the secrets themselves.
+
+
+## Learn
+
+> **NOTE**
+>
+> This repo is a part of the [the Gruntwork Infrastructure as Code Library](https://gruntwork.io/infrastructure-as-code-library/),
+> a collection of reusable, battle-tested, production ready infrastructure code.
+> If you’ve never used the Gruntwork Modules before, make sure to read
+> [Using Gruntwork Terraform Modules](https://docs.gruntwork.io/guides/working-with-code/using-modules)!
+
+- [How to create a Lambda container image?](https://docs.aws.amazon.com/lambda/latest/dg/images-create.html)
+
+## Deploy
+
+### Non-production deployment (quick start for learning)
+
+If you just want to try this repo out for experimenting and learning, check out the following resources:
+
+- [examples/lambda-docker](/examples/lambda-docker): This example contains a sample `Dockerfile` that uses this
+  entrypoint to expose secrets to a python based Lambda function.
+
+
+## Manage
+
+### How do I install this entrypoint in a container without leaking the GitHub Token into the container?
+
+The canonical way to install this module into a container would be through the
+[gruntwork-installer](https://github.com/gruntwork-io/gruntwork-installer). You can install the `gruntwork-installer`
+and use that to build + install this entrypoint script using the following `RUN` command in the `Dockerfile`:
+
+```docker
+ARG terraform_aws_lambda_version=v0.19.0
+
+RUN curl -Ls https://raw.githubusercontent.com/gruntwork-io/gruntwork-installer/master/bootstrap-gruntwork-installer.sh | bash /dev/stdin --version v0.0.37 \
+    && gruntwork-install \
+      --repo "https://github.com/gruntwork-io/terraform-aws-lambda" \
+      --module-name "run-lambda-entrypoint" \
+      --tag "$terraform_aws_lambda_version"
+```
+
+However, since `terraform-aws-lambda` is a private repo, you must provide a valid [GitHub Personal Access
+Token](https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/creating-a-personal-access-token)
+of a user who has access to the Gruntwork Library. The problem is that when you set a build arg, this will leak into the
+final container image.
+
+The standard solution to this is to use [a multi-stage
+build](https://docs.docker.com/develop/develop-images/multistage-build/). In this approach, you separate your docker
+build into two steps:
+
+1. First stage with secrets passed in using `build-arg`.
+2. Second stage denoting the final image, which copies the binary from the first stage.
+
+In this approach, the build args are not leaked into the final image since the final image only has the history for the
+second stage. However, this results in slower build times since Docker can not take advantage of caching.
+
+Another approach to avoid leaking secrets is by taking advantage of secrets management in [Docker
+Buildkit](https://docs.docker.com/develop/develop-images/build_enhancements/). Using Buildkit secrets, you can pass in
+any environment variable to the container without any worry of the secret leaking.
+
+
+## Support
+
+If you need help with this repo, [post a question in our knowledge base](https://github.com/gruntwork-io/knowledge-base/discussions?discussions_q=label%3Ar%3Aterraform-aws-service-catalog)
+or [reach out via our support channels](https://docs.gruntwork.io/support) included with your subscription. If you’re
+not yet a Gruntwork subscriber, [subscribe now](https://www.gruntwork.io/pricing/).
+
+## Contributions
+
+Contributions to this repo are both welcome and appreciated! If you fix a bug, add a new feature, or even wish to
+contribute an entirely new module, we’re happy to accept pull requests, provide feedback, and run your changes
+through our automated test suite.
+See our [contribution guide](https://docs.gruntwork.io/guides/working-with-code/contributing) for instructions.
+
+## License
+
+Please see [LICENSE.txt](/LICENSE.txt) for details on how the code in this repo is licensed.

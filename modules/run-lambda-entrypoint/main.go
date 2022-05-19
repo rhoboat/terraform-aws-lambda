@@ -1,0 +1,91 @@
+package main
+
+import (
+	"encoding/json"
+
+	"github.com/aws/aws-sdk-go-v2/aws/arn"
+	"github.com/google/shlex"
+	"github.com/gruntwork-io/go-commons/awscommons/v2"
+	"github.com/gruntwork-io/go-commons/entrypoint"
+	"github.com/gruntwork-io/go-commons/errors"
+	"github.com/gruntwork-io/go-commons/shell"
+	"github.com/urfave/cli/v2"
+)
+
+var (
+	entrypointCmdFlag = cli.StringFlag{
+		Name:  "entrypoint",
+		Usage: "Original entrypoint command for the lambda runtime interface client. E.g., set to '/usr/local/bin/npx aws-lambda-ric' for nodejs.",
+	}
+	secretsManagerARNFlag = cli.StringFlag{
+		Name:    "secrets-manager-arn",
+		Usage:   "ARN of a Secrets Manager entry that contains key value pairs (encoded in JSON) to inject as environment variables into the lambda runtime. Can also be provided using the env var SECRETS_MANAGER_ARN.",
+		EnvVars: []string{"SECRETS_MANAGER_ARN"},
+	}
+)
+
+func main() {
+	app := entrypoint.NewApp()
+	entrypoint.HelpTextLineWidth = 120
+
+	app.Name = "run-lambda-entrypoint"
+	app.Authors = []*cli.Author{
+		{
+			Name:  "Gruntwork",
+			Email: "www.gruntwork.io",
+		},
+	}
+	app.Description = `Wrapper entrypoint command for running lambda functions in a docker container. This wrapper handles secrets management for Lambda functions with Secrets Manager by injecting a secrets manager entry as environment variables.`
+
+	app.Flags = []cli.Flag{
+		&entrypointCmdFlag,
+		&secretsManagerARNFlag,
+	}
+	app.Action = action
+	entrypoint.RunApp(app)
+}
+
+func action(ctx *cli.Context) error {
+	entrypointCmd, err := entrypoint.StringFlagRequiredE(ctx, entrypointCmdFlag.Name)
+	if err != nil {
+		return err
+	}
+	entrypointCmdSplit, err := shlex.Split(entrypointCmd)
+	if err != nil {
+		return errors.WithStackTrace(err)
+	}
+
+	secretsManagerARN := ctx.String(secretsManagerARNFlag.Name)
+	var envVars map[string]string
+	if secretsManagerARN != "" {
+		envVars, err = getSecretsManagerAsEnvVars(secretsManagerARN)
+		if err != nil {
+			return err
+		}
+	}
+
+	options := shell.NewShellOptions()
+	options.Env = envVars
+	allEntrypointArgs := append(entrypointCmdSplit[1:], ctx.Args().Slice()...)
+	return shell.RunShellCommand(options, entrypointCmdSplit[0], allEntrypointArgs...)
+}
+
+func getSecretsManagerAsEnvVars(secretsManagerARN string) (map[string]string, error) {
+	parsed, err := arn.Parse(secretsManagerARN)
+	if err != nil {
+		return nil, errors.WithStackTrace(err)
+	}
+	region := parsed.Region
+
+	opts := awscommons.NewOptions(region)
+	rawData, err := awscommons.GetSecretsManagerSecretString(opts, secretsManagerARN)
+	if err != nil {
+		return nil, errors.WithStackTrace(err)
+	}
+
+	var envVars map[string]string
+	if err := json.Unmarshal([]byte(rawData), &envVars); err != nil {
+		return nil, errors.WithStackTrace(err)
+	}
+	return envVars, nil
+}

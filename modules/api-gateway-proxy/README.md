@@ -18,8 +18,16 @@ recommend using a framework like Serverless to avoid the verbose configuration o
 
 ![Serverless architecture](/_docs/serverless-architecture.png?raw=true)
 
-**NOTE:** This module specifies `configuration_aliases`, requiring an `aws` provider configured for the `us-east-1`
-region with the alias `us_east_1` to be provided.
+> **NOTE**
+>
+> If you are looking for a module to route different requests and methods to different Lambda functions, refer to the
+> [lambda-http-api-gateway](../lambda-http-api-gateway) module.
+
+> **IMPORTANT**
+>
+> This module specifies `configuration_aliases`, requiring an `aws` provider configured for the `us-east-1`
+> region with the alias `us_east_1` to be provided.
+
 
 
 ## Features
