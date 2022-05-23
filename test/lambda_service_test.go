@@ -131,7 +131,11 @@ func testLambdaServiceRunner(
 	testFolder := test_structure.CopyTerraformFolderToTemp(t, "..", fmt.Sprintf("examples/lambda-service/%s", moduleSubPath))
 
 	test_structure.RunTestStage(t, "setup", func() {
+		// This test registers a Route 53 domain, so we need to use a region that has ACM certificates.
+		awsRegion := getRandomRegionWithACMCerts(t)
+
 		options, _, uniqueID := createBaseTerraformOptions(t, testFolder)
+		options.Vars["aws_region"] = awsRegion
 		if withDomain {
 			domain := fmt.Sprintf("%s.%s", strings.ToLower(uniqueID), testDomainName)
 			options.Vars["domain_name"] = domain

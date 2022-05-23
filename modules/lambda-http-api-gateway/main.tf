@@ -135,6 +135,14 @@ locals {
 # CONFIGURE DOMAINS
 # ---------------------------------------------------------------------------------------------------------------------
 
+resource "aws_apigatewayv2_api_mapping" "api" {
+  count = var.create_route53_entry ? 1 : 0
+
+  api_id      = aws_apigatewayv2_api.api.id
+  domain_name = aws_apigatewayv2_domain_name.api[0].id
+  stage       = aws_apigatewayv2_stage.default.id
+}
+
 resource "aws_apigatewayv2_domain_name" "api" {
   count = var.create_route53_entry ? 1 : 0
 
@@ -142,8 +150,9 @@ resource "aws_apigatewayv2_domain_name" "api" {
 
   domain_name_configuration {
     certificate_arn = data.aws_acm_certificate.issued[0].arn
-    endpoint_type   = "REGIONAL"
     security_policy = "TLS_1_2"
+    # NOTE: Currently API Gateway V2 only supports regional endpoints.
+    endpoint_type = "REGIONAL"
   }
 }
 
@@ -164,7 +173,11 @@ resource "aws_route53_record" "api" {
 data "aws_acm_certificate" "issued" {
   count = var.create_route53_entry ? 1 : 0
 
-  domain      = var.domain_name
+  domain = (
+    var.certificate_domain != null
+    ? var.certificate_domain
+    : var.domain_name
+  )
   types       = ["AMAZON_ISSUED"]
   most_recent = true
 }

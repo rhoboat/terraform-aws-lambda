@@ -126,3 +126,16 @@ func triggerLambdaFunctionE(t *testing.T, functionName string, payload []byte, i
 
 	return output.Payload, nil
 }
+
+func getRandomRegionWithACMCerts(t *testing.T) string {
+	// Regions in Gruntwork Phx DevOps account that have ACM certs
+	regionsWithACM := []string{
+		"us-east-2",
+		"us-west-2",
+		"eu-west-1",
+		"ap-northeast-1",
+		"ap-southeast-2",
+		"ca-central-1",
+	}
+	return terraws.GetRandomRegion(t, regionsWithACM, []string{})
+}

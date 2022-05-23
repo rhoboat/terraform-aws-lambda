@@ -79,4 +79,20 @@ module "api" {
     }
   }
   access_log_cloudwatch_log_group_name = "/aws/api-gateway/${var.name}"
+
+  create_route53_entry = var.domain_name != null
+  domain_name          = var.domain_name
+  hosted_zone_id = (
+    length(data.aws_route53_zone.sample) > 0
+    ? data.aws_route53_zone.sample[0].zone_id
+    : null
+  )
+  certificate_domain = var.certificate_domain
+}
+
+data "aws_route53_zone" "sample" {
+  count = var.domain_name != null ? 1 : 0
+
+  name = var.route53_hosted_zone_name
+  tags = var.route53_tags
 }

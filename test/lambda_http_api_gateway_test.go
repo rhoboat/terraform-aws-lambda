@@ -3,16 +3,23 @@ package test
 import (
 	"encoding/json"
 	"fmt"
+	"strings"
 	"testing"
 	"time"
 
-	"github.com/gruntwork-io/terratest/modules/aws"
 	"github.com/gruntwork-io/terratest/modules/environment"
 	http_helper "github.com/gruntwork-io/terratest/modules/http-helper"
 	"github.com/gruntwork-io/terratest/modules/random"
 	"github.com/gruntwork-io/terratest/modules/terraform"
 	test_structure "github.com/gruntwork-io/terratest/modules/test-structure"
 )
+
+const (
+	// This is a Hosted Zone in the Gruntwork Phoenix DevOps AWS account
+	defaultDomainNameForTest = "gruntwork.in"
+)
+
+var defaultDomainTagForTest = map[string]string{"original": "true"}
 
 func TestLambdaHttpAPIGateway(t *testing.T) {
 	t.Parallel()
@@ -32,19 +39,24 @@ func TestLambdaHttpAPIGateway(t *testing.T) {
 		uniqueID := random.UniqueId()
 		test_structure.SaveString(t, workingDir, "uniqueID", uniqueID)
 
-		// Pick a random AWS region to test in. This helps ensure your code works in all regions.
-		awsRegion := aws.GetRandomStableRegion(t, []string{}, []string{"ap-northeast-1"})
+		// This test registers a Route 53 domain, so we need to use a region that has ACM certificates.
+		awsRegion := getRandomRegionWithACMCerts(t)
 		test_structure.SaveString(t, workingDir, "awsRegion", awsRegion)
 	})
 	uniqueID := test_structure.LoadString(t, workingDir, "uniqueID")
-	name := fmt.Sprintf("api-gateway-lambda-http-%s", uniqueID)
+	name := fmt.Sprintf("api-gateway-lambda-http-%s", strings.ToLower(uniqueID))
 	awsRegion := test_structure.LoadString(t, workingDir, "awsRegion")
+	domainName := fmt.Sprintf("%s.%s", name, defaultDomainNameForTest)
 
 	terraformOptions := &terraform.Options{
 		TerraformDir: workingDir,
 		Vars: map[string]interface{}{
-			"name":       name,
-			"aws_region": awsRegion,
+			"name":                     name,
+			"aws_region":               awsRegion,
+			"domain_name":              domainName,
+			"route53_hosted_zone_name": defaultDomainNameForTest,
+			"route53_tags":             defaultDomainTagForTest,
+			"certificate_domain":       fmt.Sprintf("*.%s", defaultDomainNameForTest),
 		},
 	}
 
@@ -57,8 +69,15 @@ func TestLambdaHttpAPIGateway(t *testing.T) {
 
 	test_structure.RunTestStage(t, "validate", func() {
 		baseEndpoint := terraform.Output(t, terraformOptions, "api_endpoint")
-		validateAPIGatewayEndpoint(t, baseEndpoint+"/hello", "Hello")
-		validateAPIGatewayEndpoint(t, baseEndpoint+"/world", "World")
+		// Try the base API endpoint for up to 2 minutes (12 max * 10 seconds inbetween), since these will come up fast.
+		validateAPIGatewayEndpoint(t, baseEndpoint+"/hello", "Hello", 12, 10*time.Second)
+		validateAPIGatewayEndpoint(t, baseEndpoint+"/world", "World", 12, 10*time.Second)
+
+		// Repeat the check with the route53 domain.
+		// Try the custom domain endpoint for up to 10 minutes (60 max * 10 seconds inbetween), since these are
+		// dependent on domain propagation which can be slow.
+		validateAPIGatewayEndpoint(t, fmt.Sprintf("https://%s/hello", domainName), "Hello", 60, 10*time.Second)
+		validateAPIGatewayEndpoint(t, fmt.Sprintf("https://%s/world", domainName), "World", 60, 10*time.Second)
 	})
 }
 
@@ -66,14 +85,15 @@ func validateAPIGatewayEndpoint(
 	t *testing.T,
 	endpoint string,
 	expectedMsg string,
+	maxTries int,
+	sleepBetweenTries time.Duration,
 	otherValidators ...func(map[string]interface{}) bool,
 ) {
 	http_helper.HttpGetWithRetryWithCustomValidation(
 		t,
 		endpoint,
 		nil,
-		// Try for up to 2 minutes
-		12, 10*time.Second,
+		maxTries, sleepBetweenTries,
 		func(statusCode int, body string) bool {
 			if statusCode != 200 {
 				return false

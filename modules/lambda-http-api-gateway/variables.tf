@@ -169,3 +169,9 @@ variable "hosted_zone_id" {
   type        = string
   default     = null
 }
+
+variable "certificate_domain" {
+  description = "The domain to use when looking up the ACM certificate. This is useful for looking up wild card certificates that will match the given domain name. When null (default), var.domain_name will be used to look up the certificate."
+  type        = string
+  default     = null
+}
