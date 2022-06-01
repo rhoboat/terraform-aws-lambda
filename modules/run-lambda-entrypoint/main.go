@@ -9,6 +9,7 @@ import (
 	"github.com/gruntwork-io/go-commons/entrypoint"
 	"github.com/gruntwork-io/go-commons/errors"
 	"github.com/gruntwork-io/go-commons/shell"
+	"github.com/gruntwork-io/go-commons/version"
 	"github.com/urfave/cli/v2"
 )
 
@@ -36,6 +37,10 @@ func main() {
 		},
 	}
 	app.Description = `Wrapper entrypoint command for running lambda functions in a docker container. This wrapper handles secrets management for Lambda functions with Secrets Manager by injecting a secrets manager entry as environment variables.`
+
+	// Set the version number from your app from the Version variable that is passed in at build time in `version` package
+	// for more understanding see github.com/gruntwork-io/go-commons/version
+	app.Version = version.GetVersion()
 
 	app.Flags = []cli.Flag{
 		&entrypointCmdFlag,
