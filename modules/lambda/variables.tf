@@ -243,6 +243,12 @@ variable "working_directory" {
   default     = null
 }
 
+variable "architecture" {
+  description = "Instruction set architecture for your Lambda function. Valid values are: x86_64; arm64. When null, defaults to x86_64."
+  type        = string
+  default     = null
+}
+
 variable "cloudwatch_log_group_retention_in_days" {
   description = "The number of days to retain log events in the log group. Refer to https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/cloudwatch_log_group#retention_in_days for all the valid values. When null, the log events are retained forever."
   type        = number

@@ -52,6 +52,11 @@ resource "aws_lambda_function" "function" {
   function_name = var.name
   description   = var.description
   publish       = var.enable_versioning
+  architectures = (
+    var.architecture != null
+    ? [var.architecture]
+    : null
+  )
 
   # When source_path is set and image_uri is not set, it indicates that the function should come from the local file path.
   filename         = local.use_local_file ? local.zip_file_path : null
