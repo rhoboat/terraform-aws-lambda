@@ -5,12 +5,14 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+	"time"
 
 	awsgo "github.com/aws/aws-sdk-go/aws"
 	"github.com/gruntwork-io/terratest/modules/aws"
 	"github.com/gruntwork-io/terratest/modules/docker"
 	"github.com/gruntwork-io/terratest/modules/environment"
 	"github.com/gruntwork-io/terratest/modules/git"
+	http_helper "github.com/gruntwork-io/terratest/modules/http-helper"
 	"github.com/gruntwork-io/terratest/modules/random"
 	"github.com/gruntwork-io/terratest/modules/shell"
 	"github.com/gruntwork-io/terratest/modules/terraform"
@@ -21,9 +23,23 @@ import (
 
 const (
 	ghPATEnvName = "GITHUB_OAUTH_TOKEN"
+
+	// This is almost always localhost, unless you are using a remote docker host in which case this should be set to
+	// the IP address of the remote docker daemon.
+	// You can set this using ldflags:
+	// go test -v -ldflags "-X github.com/gruntwork-io/package-lambda/test.DockerHost=DOCKER_HOST" .
+	DockerHost = "localhost"
 )
 
-func TestLambdaDocker(t *testing.T) {
+func TestLambdaDockerPython(t *testing.T) {
+	testLambdaDocker(t, 9000, "python")
+}
+
+func TestLambdaDockerGo(t *testing.T) {
+	testLambdaDocker(t, 9001, "go")
+}
+
+func testLambdaDocker(t *testing.T, portNum int, dockerType string) {
 	t.Parallel()
 
 	environment.RequireEnvVar(t, ghPATEnvName)
@@ -32,6 +48,7 @@ func TestLambdaDocker(t *testing.T) {
 	//os.Setenv("SKIP_create_ecr", "true")
 	//os.Setenv("SKIP_create_secrets_manager", "true")
 	//os.Setenv("SKIP_build_docker_image", "true")
+	//os.Setenv("SKIP_test_docker_image", "true")
 	//os.Setenv("SKIP_deploy", "true")
 	//os.Setenv("SKIP_validate", "true")
 	//os.Setenv("SKIP_destroy", "true")
@@ -96,7 +113,7 @@ func TestLambdaDocker(t *testing.T) {
 			},
 			OtherOptions: otherOpts,
 		}
-		docker.Build(t, "../examples/lambda-docker/secret-reflector", dockerLambdaBuildOpts)
+		docker.Build(t, fmt.Sprintf("../examples/lambda-docker/secret-reflector-%s", dockerType), dockerLambdaBuildOpts)
 
 		// Auth docker to ECR repo
 		cmd := shell.Command{
@@ -122,6 +139,38 @@ func TestLambdaDocker(t *testing.T) {
 		shell.RunCommand(t, pushCmd)
 	})
 
+	test_structure.RunTestStage(t, "test_docker_image", func() {
+		runOpts := &docker.RunOptions{
+			Detach: true,
+			Remove: true,
+			EnvironmentVariables: []string{
+				"AWS_ACCESS_KEY_ID",
+				"AWS_SECRET_ACCESS_KEY",
+				"AWS_SESSION_TOKEN",
+				"AWS_SECRET_TOKEN",
+				fmt.Sprintf("SECRETS_MANAGER_ARN=%s", secretsManagerArn),
+			},
+			OtherOptions: []string{"-p", fmt.Sprintf("%d:8080", portNum)},
+		}
+		containerID := docker.RunAndGetID(t, dockerLambdaImg, runOpts)
+
+		defer docker.Stop(t, []string{containerID}, &docker.StopOptions{})
+
+		endpoint := fmt.Sprintf("http://%s:%d/2015-03-31/functions/function/invocations", DockerHost, portNum)
+		rawRespData := http_helper.HTTPDoWithRetry(
+			t,
+			"POST",
+			endpoint,
+			[]byte("{}"),
+			nil,
+			200,
+			// Retry up to 1 minute: 12 tries, 5 seconds in between each trial.
+			12, 5*time.Second,
+			nil,
+		)
+		validateDockerLambdaResponse(t, rawRespData, uniqueID)
+	})
+
 	terraformOptions := &terraform.Options{
 		TerraformDir: workingDir,
 		Vars: map[string]interface{}{
@@ -143,18 +192,21 @@ func TestLambdaDocker(t *testing.T) {
 		functionName := terraform.OutputRequired(t, terraformOptions, "function_name")
 		requestPayload := []byte("{}")
 		rawRespData := triggerLambdaFunction(t, functionName, requestPayload, awsRegion)
-
-		var respData struct {
-			StatusCode int    `json:"statusCode"`
-			Body       string `json:"body"`
-		}
-		require.NoError(t, json.Unmarshal([]byte(rawRespData), &respData))
-		assert.Equal(t, respData.StatusCode, 200)
-
-		var respToken struct {
-			SecretToken string `json:"secret_token"`
-		}
-		require.NoError(t, json.Unmarshal([]byte(respData.Body), &respToken))
-		assert.Equal(t, respToken.SecretToken, uniqueID)
+		validateDockerLambdaResponse(t, rawRespData, uniqueID)
 	})
+}
+
+func validateDockerLambdaResponse(t *testing.T, rawRespData, uniqueID string) {
+	var respData struct {
+		StatusCode int    `json:"statusCode"`
+		Body       string `json:"body"`
+	}
+	require.NoError(t, json.Unmarshal([]byte(rawRespData), &respData))
+	assert.Equal(t, respData.StatusCode, 200)
+
+	var respToken struct {
+		SecretToken string `json:"secret_token"`
+	}
+	require.NoError(t, json.Unmarshal([]byte(respData.Body), &respToken))
+	assert.Equal(t, respToken.SecretToken, uniqueID)
 }

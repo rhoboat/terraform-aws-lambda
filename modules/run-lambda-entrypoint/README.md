@@ -41,6 +41,8 @@ application can be configured with environment variables).
 
 - Expose secrets from Secrets Manager as environment variables to the Lambda function.
 - Only leaks the Secrets Manager ARN to Lambda function configuration settings, and not the secrets themselves.
+- Support a custom path for [the Lambda Runtime Interface
+  Emulator](https://docs.aws.amazon.com/lambda/latest/dg/images-test.html).
 
 
 ## Learn
@@ -100,6 +102,24 @@ second stage. However, this results in slower build times since Docker can not t
 Another approach to avoid leaking secrets is by taking advantage of secrets management in [Docker
 Buildkit](https://docs.docker.com/develop/develop-images/build_enhancements/). Using Buildkit secrets, you can pass in
 any environment variable to the container without any worry of the secret leaking.
+
+### How do I test the container locally using the Runtime Interface Emulator?
+
+Almost all of the base Lambda Docker container images come standard with the Runtime Interface Emulator (RIE). However,
+for some runtimes (e.g., Golang), you may want to use a [distroless container
+image](https://github.com/GoogleContainerTools/distroless) as your base. In this case, you will need to install the
+Lambda RIE manually and manage how it is called.
+
+The challenge with implementing this is that in a distroless image, you intentionally do not have a shell available.
+This means that you can't implement a custom entrypoint script to handle the logic of invoking with the RIE only when
+the image is run locally.
+
+To support this use case, the `run-lambda-entrypoint` CLI includes the ability to invoke the RIE only when the container
+is not running in a Lambda environment. When `run-lambda-entrypoint` is invoked with the arg `--rie-path`, it will wrap
+the provided entrypoint script with the RIE when running in local mode.
+
+Refer to the [secret-reflector-go](/examples/lambda-docker/secret-reflector-go) example for an example of how to set
+this up with a Go based Lambda function.
 
 
 ## Support

@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"os"
 
 	"github.com/aws/aws-sdk-go-v2/aws/arn"
 	"github.com/google/shlex"
@@ -17,6 +18,10 @@ var (
 	entrypointCmdFlag = cli.StringFlag{
 		Name:  "entrypoint",
 		Usage: "Original entrypoint command for the lambda runtime interface client. E.g., set to '/usr/local/bin/npx aws-lambda-ric' for nodejs.",
+	}
+	runtimeInterfaceEmulatorPathFlag = cli.StringFlag{
+		Name:  "rie-path",
+		Usage: "If provided, wrap the entrypoint call with the provided RIE path when running locally and not on Lambda.",
 	}
 	secretsManagerARNFlag = cli.StringFlag{
 		Name:    "secrets-manager-arn",
@@ -44,6 +49,7 @@ func main() {
 
 	app.Flags = []cli.Flag{
 		&entrypointCmdFlag,
+		&runtimeInterfaceEmulatorPathFlag,
 		&secretsManagerARNFlag,
 	}
 	app.Action = action
@@ -60,6 +66,8 @@ func action(ctx *cli.Context) error {
 		return errors.WithStackTrace(err)
 	}
 
+	riePath := ctx.String(runtimeInterfaceEmulatorPathFlag.Name)
+
 	secretsManagerARN := ctx.String(secretsManagerARNFlag.Name)
 	var envVars map[string]string
 	if secretsManagerARN != "" {
@@ -72,7 +80,14 @@ func action(ctx *cli.Context) error {
 	options := shell.NewShellOptions()
 	options.Env = envVars
 	allEntrypointArgs := append(entrypointCmdSplit[1:], ctx.Args().Slice()...)
-	return shell.RunShellCommand(options, entrypointCmdSplit[0], allEntrypointArgs...)
+
+	// If RIE path is not provided or running in Lambda environment, proceed to directly call the entrypoint. Otherwise,
+	// wrap the call with RIE, using the provided path to invoke it.
+	if riePath == "" || os.Getenv("AWS_LAMBDA_RUNTIME_API") != "" {
+		return shell.RunShellCommand(options, entrypointCmdSplit[0], allEntrypointArgs...)
+	}
+	allEntrypointArgs = append([]string{entrypointCmdSplit[0]}, allEntrypointArgs...)
+	return shell.RunShellCommand(options, riePath, allEntrypointArgs...)
 }
 
 func getSecretsManagerAsEnvVars(secretsManagerARN string) (map[string]string, error) {

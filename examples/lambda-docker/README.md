@@ -16,7 +16,15 @@ will be returned in a json response from the handler.
 
 ### Build Lambda Docker Image
 
-This example depends on a container based Lambda function, defined in the [secret-reflector](./secret-reflector) folder.
+This example depends on a container based Lambda function. You can choose any of the `secret-reflector` container
+functions for this example. We provide two samples:
+
+- [secret-reflector-python](./secret-reflector-python): A Go based image that uses the base Python Lambda container
+  image.
+- [secret-reflector-go](./secret-reflector-go): A Go Lambda function that uses a distroless approach for distributing
+  the container image.
+
+To build the container image:
 
 1. Create an [ECR Repo](https://docs.aws.amazon.com/AmazonECR/latest/userguide/getting-started-console.html) to house
    the `secret-reflector` container image.
