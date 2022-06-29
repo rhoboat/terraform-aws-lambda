@@ -1,0 +1,20 @@
+name: "Use inline policies for IAM roles"
+description: "To avoid downtime due to the new inline policies for IAM roles, apply this patch."
+author: Gruntwork <gruntwork.io>
+# The container to execute steps in
+image: gruntwork/patcher_bash_env:v0.0.2
+# Steps execute from top to bottom and describe the arbitrary command you want
+# Patcher to run.
+modules_affected:
+  - api-gateway-account-settings
+  - keep-warm
+  - lambda-edge
+  - lambda
+steps:
+  - name: "Add variable use_managed_iam_policies=false"
+    run: var_use_managed_iam_policies.sh
+inputs:
+  - name: USE_MANAGED_IAM_POLICIES
+    description: This module was updated to use managed IAM policies instead of inline for all IAM roles. Setting this variable to "true" will start using the policies straightaway, which will cause downtime. Set to "false" to avoid downtime.
+    default: false
+    type: bool
