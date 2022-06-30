@@ -1,0 +1,23 @@
+name: "Manage CloudWatch Log Group"
+description: "Each of the modules that create lambda functions have been updated to manage the CloudWatch Log Group in Terraform. This means that terraform will attempt to create the Log Group when you update to this version, which will conflict with the existing Log Group that was created by Lambda when you first deployed the function."
+author: Gruntwork <gruntwork.io>
+image: gruntwork/patcher_bash_env:v0.0.2
+modules_affected:
+  - keep-warm
+  - lambda-edge
+  - lambda
+inputs:
+  - name: MANAGE_CLOUDWATCH_LOG_GROUP
+    description: |
+      Each of the modules that create lambda functions have been updated to manage the CloudWatch Log Group in Terraform.
+      This means that terraform will attempt to create the Log Group when you update to this version, which will conflict
+      with the existing Log Group that was created by Lambda when you first deployed the function.
+      
+      If you are ok with creation of the new CloudWatch Log Group, enter 1.
+      If you want to prevent the creation of the new CloudWatch Log Group, enter 2.
+      If you want to import your existing CloudWatch Log Group, enter 3.
+    default: 2
+    type: string
+steps:
+  - name: "Manage CloudWatch Log Group"
+    run: manage_cloudwatch_log_group.sh
