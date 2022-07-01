@@ -1,0 +1,9 @@
+name: "Migrate the terraform state of your resource to avoid downtime after rename"
+description: "The aws_iam_role_policy resource was renamed to fix a typo - from network_interfaces_for_lamda to network_interfaces_for_lambda."
+author: Gruntwork <gruntwork.io>
+image: gruntwork/patcher_bash_env:v0.0.2
+modules_affected:
+  - lambda
+steps:
+  - name: "Create script to run terraform state mv for the aws_iam_role_policy"
+    run: create_script_for_terraform_state_mv.sh
