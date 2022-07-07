@@ -14,13 +14,6 @@ import (
 	test_structure "github.com/gruntwork-io/terratest/modules/test-structure"
 )
 
-const (
-	// This is a Hosted Zone in the Gruntwork Phoenix DevOps AWS account
-	defaultDomainNameForTest = "gruntwork.in"
-)
-
-var defaultDomainTagForTest = map[string]string{"original": "true"}
-
 func TestLambdaHttpAPIGateway(t *testing.T) {
 	t.Parallel()
 
@@ -46,7 +39,7 @@ func TestLambdaHttpAPIGateway(t *testing.T) {
 	uniqueID := test_structure.LoadString(t, workingDir, "uniqueID")
 	name := fmt.Sprintf("api-gateway-lambda-http-%s", strings.ToLower(uniqueID))
 	awsRegion := test_structure.LoadString(t, workingDir, "awsRegion")
-	domainName := fmt.Sprintf("%s.%s", name, defaultDomainNameForTest)
+	domainName := fmt.Sprintf("%s.%s", name, DefaultDomainNameForTest)
 
 	terraformOptions := &terraform.Options{
 		TerraformDir: workingDir,
@@ -54,9 +47,9 @@ func TestLambdaHttpAPIGateway(t *testing.T) {
 			"name":                     name,
 			"aws_region":               awsRegion,
 			"domain_name":              domainName,
-			"route53_hosted_zone_name": defaultDomainNameForTest,
-			"route53_tags":             defaultDomainTagForTest,
-			"certificate_domain":       fmt.Sprintf("*.%s", defaultDomainNameForTest),
+			"route53_hosted_zone_name": DefaultDomainNameForTest,
+			"route53_tags":             DefaultDomainTagForTest,
+			"certificate_domain":       fmt.Sprintf("*.%s", DefaultDomainNameForTest),
 		},
 	}
 

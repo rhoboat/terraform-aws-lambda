@@ -1,38 +1,84 @@
+version: 2.1
+
+env: &env
+  environment:
+    # patcher auto-update: gruntwork-installer
+    GRUNTWORK_INSTALLER_VERSION: v0.0.37
+    # patcher auto-update: terratest
+    TERRATEST_VERSION: v0.40.6
+    # patcher auto-update: terratest
+    TERRATEST_LOG_PARSER_VERSION: v0.40.6
+    # patcher auto-update: terraform-aws-ci
+    MODULE_CI_VERSION: v0.47.2
+    # patcher auto-update-github-releases: hashicorp/terraform
+    TERRAFORM_VERSION: 1.1.9
+    # patcher auto-update-github-releases: tfutils/tfenv
+    TFENV_VERSION: v2.2.2
+    GOLANG_VERSION: 1.17
+    GO111MODULE: auto
+    UPGRADE_TEST_LOG_FOLDER: /tmp/logs
+    # The GOPRIVATE environment variable controls which modules the go command considers to be private
+    # (not available publicly) and should therefore not use the proxy or checksum database.
+    # Without this, tests fail with a "410 Gone" error
+    GOPRIVATE: github.com/gruntwork-io
+    DOCKER_BUILDKIT: 1
+    # The following tools are not used in the tests in this module.
+    TERRAGRUNT_VERSION: NONE
+    PACKER_VERSION: NONE
+    KUBECTL_VERSION: NONE
 defaults: &defaults
   machine:
     enabled: true
     image: ubuntu-2004:202111-02
-env: &env
-  environment:
-    GRUNTWORK_INSTALLER_VERSION: v0.0.38
-    TERRATEST_LOG_PARSER_VERSION: v0.40.6
-    MODULE_CI_VERSION: v0.46.1
-    TERRAFORM_VERSION: 1.1.7
-    TERRAGRUNT_VERSION: NONE
-    PACKER_VERSION: NONE
-    GOLANG_VERSION: 1.17
-    GO111MODULE: auto
-    DOCKER_BUILDKIT: 1
-version: 2.1
+docker_defaults: &docker_defaults
+  docker:
+    - image: 087285199408.dkr.ecr.us-east-1.amazonaws.com/circle-ci-test-image-base:go1.17-tf1.2-tg37.4-pck1.8-ci50.1
+install_gruntwork_utils: &install_gruntwork_utils
+  name: install gruntwork utils
+  command: |
+    # Use the Gruntwork Installer to install the gruntwork-module-circleci-helpers module from the current branch. This
+    # is a somewhat self-referential way of eating our own dogfood: using a module in this repo to test the module in
+    # this repo :)
+    curl -Ls https://raw.githubusercontent.com/gruntwork-io/gruntwork-installer/master/bootstrap-gruntwork-installer.sh | bash /dev/stdin --version "${GRUNTWORK_INSTALLER_VERSION}"
+    gruntwork-install --module-name "gruntwork-module-circleci-helpers" --repo "https://github.com/gruntwork-io/terraform-aws-ci" --branch "$CIRCLE_BRANCH" --tag "$CIRCLE_TAG"
+    gruntwork-install --binary-name "terratest_log_parser" --repo "https://github.com/gruntwork-io/terratest" --tag "${TERRATEST_LOG_PARSER_VERSION}"
+    # We purposely don't pass in the go src path since "go get" doesn't work with local module references.
+    configure-environment-for-gruntwork-module \
+      --tfenv-version ${TFENV_VERSION} \
+      --terraform-version ${TERRAFORM_VERSION} \
+      --terragrunt-version ${TERRAGRUNT_VERSION} \
+      --packer-version ${PACKER_VERSION} \
+      --kubectl-version ${KUBECTL_VERSION} \
+      --go-version ${GOLANG_VERSION}
+auth_gh_cli: &auth_gh_cli
+  name: Authenticate gh CLI
+  command: |
+    echo 'export GITHUB_TOKEN="$GITHUB_OAUTH_TOKEN"' >> $BASH_ENV
+
+# ---------------------------------------------------------------------------------------------------------------------
+# REUSABLE STEPS
+# ---------------------------------------------------------------------------------------------------------------------
+commands:
+  store_results:
+    description: Store test results for easy viewing.
+    steps:
+      - run:
+          command: terratest_log_parser --testlog /tmp/logs/all.log --outputdir /tmp/logs
+          when: always
+      - store_artifacts:
+          path: /tmp/logs
+      - store_test_results:
+          path: /tmp/logs
+
+#----------------------------------------------------------------------------------------------------------------------
+# BUILD JOBS
+#----------------------------------------------------------------------------------------------------------------------
 jobs:
   precommit:
-    <<: *env
-    docker:
-      - image: cimg/python:3.10.2
+    <<: [*docker_defaults, *env]
     resource_class: small
     steps:
       - checkout
-      - run: &install_gruntwork_tooling
-          name: install dependencies
-          command: |
-            curl -Ls https://raw.githubusercontent.com/gruntwork-io/gruntwork-installer/master/bootstrap-gruntwork-installer.sh | bash /dev/stdin --version "${GRUNTWORK_INSTALLER_VERSION}"
-            gruntwork-install --module-name "gruntwork-module-circleci-helpers" --repo "https://github.com/gruntwork-io/terraform-aws-ci" --tag "${MODULE_CI_VERSION}"
-            gruntwork-install --binary-name "terratest_log_parser" --repo "https://github.com/gruntwork-io/terratest" --tag "${TERRATEST_LOG_PARSER_VERSION}"
-            configure-environment-for-gruntwork-module \
-              --terraform-version ${TERRAFORM_VERSION} \
-              --terragrunt-version NONE \
-              --packer-version NONE \
-              --go-version ${GOLANG_VERSION}
       # Fail the build if the pre-commit hooks don't pass. Note: if you run pre-commit install locally, these hooks will
       # execute automatically every time before you commit, ensuring the build never fails at this step!
       - run:
@@ -47,7 +93,7 @@ jobs:
     steps:
       - checkout
       - run:
-          <<: *install_gruntwork_tooling
+          <<: *install_gruntwork_utils
       - run:
           name: run tests
           # NOTE: we set a generous timeout here because destroying a VPC based lambda takes a long time due to
@@ -56,19 +102,44 @@ jobs:
             mkdir -p /tmp/logs
             run-go-tests --path test --timeout 90m | tee /tmp/logs/all.log
           no_output_timeout: 5400s
-      - run:
-          command: terratest_log_parser --testlog /tmp/logs/all.log --outputdir /tmp/logs
-          when: always
-      - store_artifacts:
-          path: /tmp/logs
-      - store_test_results:
-          path: /tmp/logs
-  deploy:
-    docker:
-      - image: 087285199408.dkr.ecr.us-east-1.amazonaws.com/circle-ci-test-image-base:go1.16-tf1.1-tg36.0-pck1.7
+      - store_results
+  upgrade_test:
+    <<: [*docker_defaults, *env]
+    description: Run upgrades and post the results on the PR.
     steps:
       - checkout
-      # Build and upload binaries for kubergrunt
+      - run:
+          <<: *auth_gh_cli
+      - run:
+          name: Set environment variables for use in the upgrade test step.
+          command: |
+            # Set the UPGRADE_TEST_BASE_REF, UPGRADE_TEST_TF_BASE_VERSION, UPGRADE_TEST_TF_TARGET_VERSION env vars.
+            ./.circleci/set-upgrade-test-vars.sh
+      - run:
+          name: Run upgrade tests
+          command: |
+            mkdir -p /tmp/logs
+            # Pre-install terraform versions used in the test, before the tests run, to avoid installation racing.
+            tfenv install $UPGRADE_TEST_TF_BASE_VERSION
+            tfenv install $UPGRADE_TEST_TF_TARGET_VERSION
+            # Believe it or not, we've seen the tee command fail when we have too much logging all happening at once.
+            # To ensure that tee failing doesn't cause the whole test suite to fail, we add an || true.
+            run-go-tests \
+              --path ./test/upgrades \
+              --timeout 1h \
+              --extra-flags "-ldflags '-X github.com/gruntwork-io/terraform-aws-ci/test/upgrades.BaseRef=$UPGRADE_TEST_BASE_REF -X github.com/gruntwork-io/terraform-aws-ci/test/upgrades.TFBaseVersion=$UPGRADE_TEST_TF_BASE_VERSION -X github.com/gruntwork-io/terraform-aws-ci/test/upgrades.TFTargetVersion=$UPGRADE_TEST_TF_TARGET_VERSION' -tags upgrade" \
+              | (tee /tmp/logs/all.log || true)
+          no_output_timeout: 3600s
+      - store_results
+      - run:
+          name: Post upgrade test results
+          command: ./.circleci/post-upgrade-test-results.sh
+          when: always
+  deploy:
+    <<: *docker_defaults
+    steps:
+      - checkout
+      # Build and upload binaries for run-lambda-entrypoint
       - run:
           command: |
             build-go-binaries \
@@ -108,3 +179,19 @@ workflows:
               only: /^v.*/
             branches:
               ignore: /.*/
+  upgrade-test:
+    jobs:
+      - precommit:
+          filters:
+            tags:
+              only: /^v.*/
+          context:
+            - Gruntwork Admin
+      - upgrade_test:
+          requires:
+            - precommit
+          filters:
+            tags:
+              only: /^v.*/
+          context:
+            - Gruntwork Admin

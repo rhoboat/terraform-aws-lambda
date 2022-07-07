@@ -19,9 +19,14 @@ import (
 const (
 	maxTerraformRetries          = 3
 	sleepBetweenTerraformRetries = 5 * time.Second
+
+	// This is a Hosted Zone in the Gruntwork Phoenix DevOps AWS account
+	DefaultDomainNameForTest = "gruntwork.in"
 )
 
 var (
+	DefaultDomainTagForTest = map[string]string{"original": "true"}
+
 	// Set up terratest to retry on known failures
 	retryableTerraformErrors = map[string]string{
 		// `terraform init` frequently fails in CI due to network issues accessing plugins. The reason is unknown, but
