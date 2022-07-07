@@ -15,33 +15,22 @@ default test timeout of 10 minutes, after which it does a `SIGQUIT`, preventing 
 after themselves. Therefore, we set a timeout of 45 minutes to make sure all tests have enough time to finish and
 cleanup.
 
-#### Prerequisites
+### Prerequisites
 
 - Install the latest version of [Go](https://golang.org/).
-- Install [dep](https://github.com/golang/dep) for Go dependency management. On OSX, the simplest way to install is
-  `brew update; brew install dep`.
 - Install [Terraform](https://www.terraform.io/downloads.html).
 - Add your AWS credentials as environment variables: `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`
 - For some of the tests, you also need to set the `GITHUB_OAUTH_TOKEN` environment variable to a valid GitHub
   auth token with "repo" access. You can generate one here: https://github.com/settings/tokens
 
-#### Setup
-
-Download Go dependencies using dep:
-
-```
-cd test
-dep ensure
-```
-
-#### Run all the tests
+### Run all the tests
 
 ```bash
 cd test
 go test -v -timeout 45m -parallel 128
 ```
 
-#### Run a specific test
+### Run a specific test
 
 To run a specific test called `TestFoo`:
 

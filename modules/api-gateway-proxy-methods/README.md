@@ -1,6 +1,6 @@
 # API Gateway Lambda Function Proxy Methods Module
 
-This module can be used in conjunction with [the api-gateway-proxy module](../api-gateway-proxy) to configure an API
+This module must be used in conjunction with [the api-gateway-proxy module](../api-gateway-proxy) to configure an API
 Gateway REST API to route all requests from a root path to a lambda function.
 
 Refer to [the module docs](../api-gateway-proxy/README.md) for the `api-gateway-proxy` module for more details on how to

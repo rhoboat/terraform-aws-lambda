@@ -1,38 +1,42 @@
 version: 2.1
-
-env: &env
+machine_env: &machine_env
   environment:
     # patcher auto-update: gruntwork-installer
     GRUNTWORK_INSTALLER_VERSION: v0.0.37
     # patcher auto-update: terratest
-    TERRATEST_VERSION: v0.40.6
+    TERRATEST_VERSION: v0.40.17
     # patcher auto-update: terratest
-    TERRATEST_LOG_PARSER_VERSION: v0.40.6
+    TERRATEST_LOG_PARSER_VERSION: v0.40.17
     # patcher auto-update: terraform-aws-ci
-    MODULE_CI_VERSION: v0.47.2
+    MODULE_CI_VERSION: v0.50.1
     # patcher auto-update-github-releases: hashicorp/terraform
-    TERRAFORM_VERSION: 1.1.9
+    TERRAFORM_VERSION: 1.2.3
     # patcher auto-update-github-releases: tfutils/tfenv
-    TFENV_VERSION: v2.2.2
+    TFENV_VERSION: v2.2.3
     GOLANG_VERSION: 1.17
+    DOCKER_BUILDKIT: 1
+    # The following tools are not used in the tests in this module.
+    TERRAGRUNT_VERSION: NONE
+    PACKER_VERSION: NONE
+    KUBECTL_VERSION: NONE
+base_env: &base_env
+  environment:
     GO111MODULE: auto
     UPGRADE_TEST_LOG_FOLDER: /tmp/logs
     # The GOPRIVATE environment variable controls which modules the go command considers to be private
     # (not available publicly) and should therefore not use the proxy or checksum database.
     # Without this, tests fail with a "410 Gone" error
     GOPRIVATE: github.com/gruntwork-io
-    DOCKER_BUILDKIT: 1
-    # The following tools are not used in the tests in this module.
-    TERRAGRUNT_VERSION: NONE
-    PACKER_VERSION: NONE
-    KUBECTL_VERSION: NONE
-defaults: &defaults
+machine_defaults: &machine_defaults
   machine:
     enabled: true
     image: ubuntu-2004:202111-02
-docker_defaults: &docker_defaults
+  <<: *machine_env
+  <<: *base_env
+base_defaults: &base_defaults
   docker:
     - image: 087285199408.dkr.ecr.us-east-1.amazonaws.com/circle-ci-test-image-base:go1.17-tf1.2-tg37.4-pck1.8-ci50.1
+  <<: *base_env
 install_gruntwork_utils: &install_gruntwork_utils
   name: install gruntwork utils
   command: |
@@ -40,7 +44,7 @@ install_gruntwork_utils: &install_gruntwork_utils
     # is a somewhat self-referential way of eating our own dogfood: using a module in this repo to test the module in
     # this repo :)
     curl -Ls https://raw.githubusercontent.com/gruntwork-io/gruntwork-installer/master/bootstrap-gruntwork-installer.sh | bash /dev/stdin --version "${GRUNTWORK_INSTALLER_VERSION}"
-    gruntwork-install --module-name "gruntwork-module-circleci-helpers" --repo "https://github.com/gruntwork-io/terraform-aws-ci" --branch "$CIRCLE_BRANCH" --tag "$CIRCLE_TAG"
+    gruntwork-install --module-name "gruntwork-module-circleci-helpers" --repo "https://github.com/gruntwork-io/terraform-aws-ci" --tag "${MODULE_CI_VERSION}"
     gruntwork-install --binary-name "terratest_log_parser" --repo "https://github.com/gruntwork-io/terratest" --tag "${TERRATEST_LOG_PARSER_VERSION}"
     # We purposely don't pass in the go src path since "go get" doesn't work with local module references.
     configure-environment-for-gruntwork-module \
@@ -50,11 +54,17 @@ install_gruntwork_utils: &install_gruntwork_utils
       --packer-version ${PACKER_VERSION} \
       --kubectl-version ${KUBECTL_VERSION} \
       --go-version ${GOLANG_VERSION}
+run_precommit: &run_precommit
+  # Fail the build if the pre-commit hooks don't pass. Note: if you run $ pre-commit install locally within this repo, these hooks will
+  # execute automatically every time before you commit, ensuring the build never fails at this step!
+  name: run pre-commit hooks
+  command: |
+    pre-commit install
+    pre-commit run --all-files
 auth_gh_cli: &auth_gh_cli
   name: Authenticate gh CLI
   command: |
     echo 'export GITHUB_TOKEN="$GITHUB_OAUTH_TOKEN"' >> $BASH_ENV
-
 # ---------------------------------------------------------------------------------------------------------------------
 # REUSABLE STEPS
 # ---------------------------------------------------------------------------------------------------------------------
@@ -69,27 +79,21 @@ commands:
           path: /tmp/logs
       - store_test_results:
           path: /tmp/logs
-
 #----------------------------------------------------------------------------------------------------------------------
 # BUILD JOBS
 #----------------------------------------------------------------------------------------------------------------------
 jobs:
   precommit:
-    <<: [*docker_defaults, *env]
+    <<: *base_defaults
     resource_class: small
     steps:
       - checkout
       # Fail the build if the pre-commit hooks don't pass. Note: if you run pre-commit install locally, these hooks will
       # execute automatically every time before you commit, ensuring the build never fails at this step!
       - run:
-          command: |
-            pip install pre-commit
-            go get golang.org/x/tools/cmd/goimports
-            export GOPATH=~/go/bin && export PATH=$PATH:$GOPATH
-            pre-commit install
-            pre-commit run --all-files
+          <<: *run_precommit
   test aws:
-    <<: [*defaults, *env]
+    <<: *machine_defaults
     steps:
       - checkout
       - run:
@@ -100,11 +104,13 @@ jobs:
           # https://aws.amazon.com/blogs/compute/update-issue-affecting-hashicorp-terraform-resource-deletions-after-the-vpc-improvements-to-aws-lambda/
           command: |
             mkdir -p /tmp/logs
-            run-go-tests --path test --timeout 90m | tee /tmp/logs/all.log
+            # Believe it or not, we've seen the tee command fail when we have too much logging all happening at once.
+            # To ensure that tee failing doesn't cause the whole test suite to fail, we add an || true.
+            run-go-tests --path test --timeout 90m --packages . | (tee /tmp/logs/all.log || true)
           no_output_timeout: 5400s
       - store_results
   upgrade_test:
-    <<: [*docker_defaults, *env]
+    <<: *base_defaults
     description: Run upgrades and post the results on the PR.
     steps:
       - checkout
@@ -136,7 +142,7 @@ jobs:
           command: ./.circleci/post-upgrade-test-results.sh
           when: always
   deploy:
-    <<: *docker_defaults
+    <<: *base_defaults
     steps:
       - checkout
       # Build and upload binaries for run-lambda-entrypoint
@@ -151,8 +157,13 @@ jobs:
             (cd ./bin && sha256sum * > SHA256SUMS)
             upload-github-release-assets ./bin/*
           no_output_timeout: 1800s
+#----------------------------------------------------------------------------------------------------------------------
+# WORKFLOWS
+#----------------------------------------------------------------------------------------------------------------------
 workflows:
-  version: 2
+  version: 2.1
+  # By default CircleCI runs jobs on all branches but no tags. 
+  # We need a filter to ensure jobs run on all tags starting with v.
   build-and-test:
     jobs:
       - precommit:
