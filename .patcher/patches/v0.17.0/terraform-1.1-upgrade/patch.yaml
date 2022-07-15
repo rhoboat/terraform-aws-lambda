@@ -1,0 +1,7 @@
+name: "Ensure compatibility with Terraform 1.1"
+description: "This patch bumps the minimum required version of Terraform to 1.0, which makes the module compatible with Terraform 1.1."
+author: Gruntwork <gruntwork.io>
+image: gruntwork/patcher_bash_env:v0.0.2
+steps:
+  - name: "Bump Terraform version to >= 1.0"
+    run: bump_required_version.sh
