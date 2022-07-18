@@ -19,7 +19,7 @@ terraform {
 data "aws_arn" "role" {
   arn = (
     var.existing_role_arn == null
-    ? "arn:aws:iam::123456789012:dummy"
+    ? "arn:${data.aws_partition.current.partition}:iam::123456789012:dummy"
     : var.existing_role_arn
   )
 }
