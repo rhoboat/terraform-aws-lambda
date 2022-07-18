@@ -309,6 +309,12 @@ variable "use_managed_iam_policies" {
   default     = true
 }
 
+variable "tracing_config_mode" {
+  description = "Whether to sample and trace a subset of incoming requests with AWS X-Ray. Valid values are `PassThrough` and `Active`. More information available at: https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/lambda_function#tracing_config."
+  type        = string
+  default     = null
+}
+
 locals {
   use_inline_policies = var.use_managed_iam_policies == false
 }

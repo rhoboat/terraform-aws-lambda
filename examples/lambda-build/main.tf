@@ -47,6 +47,8 @@ module "lambda_s3" {
     PYTHONPATH = "/var/task/dependencies"
   }
 
+  tracing_config_mode = "Active"
+
   timeout     = 30
   memory_size = 128
 }

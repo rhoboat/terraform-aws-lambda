@@ -102,6 +102,13 @@ resource "aws_lambda_function" "function" {
     }
   }
 
+  dynamic "tracing_config" {
+    for_each = var.tracing_config_mode == null ? [] : [1]
+    content {
+      mode = var.tracing_config_mode
+    }
+  }
+
   # Terraform will error if target_arn for dead_letter_config is just nil.
   # Workaround is to dynamically generic this block if the string length for dead_letter_target_arn is not 0.
   dynamic "dead_letter_config" {
