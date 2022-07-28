@@ -1,0 +1,9 @@
+name: "Fix Cloudwatch log group for lambda@edge"
+description: "Previously the CloudWatch Log Group name for the lambda@edge module was incorrectly named. It meant that the module will create a log group, and the lambda@edge function will also create its own bucket too. This patch helps with avoiding the destroy of the old log group, and importing the new automatically created one."
+author: Gruntwork <gruntwork.io>
+image: gruntwork/patcher_bash_env:v0.0.2
+modules-affected:
+  - lambda-edge
+steps:
+  - name: "Create script to remove old lambda@edge CloudWatch log group, and import the newly created one"
+    run: create-lambda-cloudwatch-fix-script.sh
