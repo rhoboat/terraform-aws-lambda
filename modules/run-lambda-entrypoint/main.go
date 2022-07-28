@@ -3,18 +3,33 @@ package main
 import (
 	"encoding/json"
 	"os"
+	"sort"
+	"strings"
 
 	"github.com/aws/aws-sdk-go-v2/aws/arn"
 	"github.com/google/shlex"
 	"github.com/gruntwork-io/go-commons/awscommons/v2"
+	"github.com/gruntwork-io/go-commons/collections"
 	"github.com/gruntwork-io/go-commons/entrypoint"
 	"github.com/gruntwork-io/go-commons/errors"
+	"github.com/gruntwork-io/go-commons/logging"
 	"github.com/gruntwork-io/go-commons/shell"
 	"github.com/gruntwork-io/go-commons/version"
+	"github.com/sirupsen/logrus"
 	"github.com/urfave/cli/v2"
 )
 
+const (
+	secretsManagerARNEnvVarPrefix = "LAMBDA_ENV_SECRETS_MANAGER_ARN_"
+)
+
 var (
+	logLevelFlag = cli.StringFlag{
+		Name:    "loglevel",
+		Usage:   "The logging level for the entrypoint CLI. Can also be provided using the env var ENTRYPOINT_LOG_LEVEL.",
+		Value:   logrus.InfoLevel.String(),
+		EnvVars: []string{"ENTRYPOINT_LOG_LEVEL"},
+	}
 	entrypointCmdFlag = cli.StringFlag{
 		Name:  "entrypoint",
 		Usage: "Original entrypoint command for the lambda runtime interface client. E.g., set to '/usr/local/bin/npx aws-lambda-ric' for nodejs.",
@@ -29,6 +44,19 @@ var (
 		EnvVars: []string{"SECRETS_MANAGER_ARN"},
 	}
 )
+
+// initCli initializes the CLI app before any command is actually executed. This function will handle all the setup
+// code, such as setting up the logger with the appropriate log level.
+func initCli(cliContext *cli.Context) error {
+	// Set logging level
+	logLevel := cliContext.String(logLevelFlag.Name)
+	level, err := logrus.ParseLevel(logLevel)
+	if err != nil {
+		return errors.WithStackTrace(err)
+	}
+	logging.SetGlobalLogLevel(level)
+	return nil
+}
 
 func main() {
 	app := entrypoint.NewApp()
@@ -48,10 +76,12 @@ func main() {
 	app.Version = version.GetVersion()
 
 	app.Flags = []cli.Flag{
+		&logLevelFlag,
 		&entrypointCmdFlag,
 		&runtimeInterfaceEmulatorPathFlag,
 		&secretsManagerARNFlag,
 	}
+	app.Before = initCli
 	app.Action = action
 	entrypoint.RunApp(app)
 }
@@ -68,13 +98,9 @@ func action(ctx *cli.Context) error {
 
 	riePath := ctx.String(runtimeInterfaceEmulatorPathFlag.Name)
 
-	secretsManagerARN := ctx.String(secretsManagerARNFlag.Name)
-	var envVars map[string]string
-	if secretsManagerARN != "" {
-		envVars, err = getSecretsManagerAsEnvVars(secretsManagerARN)
-		if err != nil {
-			return err
-		}
+	envVars, err := processSecretsManagerEntries(ctx)
+	if err != nil {
+		return err
 	}
 
 	options := shell.NewShellOptions()
@@ -88,6 +114,53 @@ func action(ctx *cli.Context) error {
 	}
 	allEntrypointArgs = append([]string{entrypointCmdSplit[0]}, allEntrypointArgs...)
 	return shell.RunShellCommand(options, riePath, allEntrypointArgs...)
+}
+
+// processSecretsManagerEntries looks for Secrets Manager entries to load as environment variables from the following
+// locations:
+// - The CLI arg --secrets-manager-arn
+// - The environment variable SECRETS_MANAGER_ARN
+// - Any environment variable prefixed with LAMBDA_ENV_SECRETS_MANAGER_ARN_
+// When there are multiple, the Secrets Manager ARN environment variable names are sorted and processed in lexicographic
+// order.
+func processSecretsManagerEntries(ctx *cli.Context) (map[string]string, error) {
+	logger := logging.GetLogger("run-lambda-entrypoint")
+
+	secretsManagerARNs := []string{}
+
+	cliARN := ctx.String(secretsManagerARNFlag.Name)
+	if cliARN != "" {
+		secretsManagerARNs = append(secretsManagerARNs, cliARN)
+	}
+
+	entrypointEnvVarMap := collections.KeyValueStringSliceAsMap(os.Environ())
+	// First, collect all the env var keys that contain secrets manager entries. This allows us to sort them and process
+	// in lexicographic order.
+	envVarKeys := []string{}
+	for key := range entrypointEnvVarMap {
+		if strings.HasPrefix(key, secretsManagerARNEnvVarPrefix) {
+			envVarKeys = append(envVarKeys, key)
+		}
+	}
+	sort.Strings(envVarKeys)
+	// Now collect the secrets manager ARNs
+	for _, key := range envVarKeys {
+		secretsManagerARNs = append(secretsManagerARNs, entrypointEnvVarMap[key]...)
+	}
+
+	// Finally, look up the secrets manager entries and load them as environment variables.
+	envVars := map[string]string{}
+	for _, arn := range secretsManagerARNs {
+		logger.Debugf("Loading Secret Manager entry %s as environment variables.", arn)
+		secretsEnvVars, err := getSecretsManagerAsEnvVars(arn)
+		if err != nil {
+			return nil, err
+		}
+		for key, val := range secretsEnvVars {
+			envVars[key] = val
+		}
+	}
+	return envVars, nil
 }
 
 func getSecretsManagerAsEnvVars(secretsManagerARN string) (map[string]string, error) {

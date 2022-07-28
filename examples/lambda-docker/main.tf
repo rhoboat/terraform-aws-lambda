@@ -30,9 +30,12 @@ module "lambda" {
   description = "A docker based lambda function that reflects the environment variable SECRET_TOKEN."
 
   image_uri = var.docker_lambda_image_uri
-  environment_variables = {
-    SECRETS_MANAGER_ARN = var.docker_lambda_secrets_manager_arn
-  }
+  environment_variables = merge(
+    {
+      ENTRYPOINT_LOG_LEVEL = "debug"
+    },
+    var.docker_lambda_secrets_manager_arns,
+  )
 
   timeout     = 30
   memory_size = 128
@@ -41,6 +44,10 @@ module "lambda" {
 # ---------------------------------------------------------------------------------------------------------------------
 # ALLOW LAMBDA TO READ SECRETS MANAGER ENTRY
 # ---------------------------------------------------------------------------------------------------------------------
+
+locals {
+  secrets_manager_arns = values(var.docker_lambda_secrets_manager_arns)
+}
 
 resource "aws_iam_policy" "service_policy" {
   name_prefix = "${var.name}-secrets-policy"
@@ -60,6 +67,6 @@ data "aws_iam_policy_document" "service_policy" {
       "secretsmanager:DescribeSecret",
       "secretsmanager:GetResourcePolicy",
     ]
-    resources = [var.docker_lambda_secrets_manager_arn]
+    resources = local.secrets_manager_arns
   }
 }

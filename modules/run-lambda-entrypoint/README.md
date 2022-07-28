@@ -121,6 +121,47 @@ the provided entrypoint script with the RIE when running in local mode.
 Refer to the [secret-reflector-go](/examples/lambda-docker/secret-reflector-go) example for an example of how to set
 this up with a Go based Lambda function.
 
+### How do I pass in Secrets Manager ARNs for environment variable lookup?
+
+The entrypoint relies on environment variables configured on the Lambda function to know which Secrets Manager entries
+to lookup. Any Secrets Manager entry encoded as a JSON object of key=value pairs is supported. The entrypoint will take
+all the keys and values in the JSON object stored in Secrets Manager and loads them into environment variables for the
+underlying Lambda function.
+
+The entrypoint looks for Secrets Manager ARNs to read in as environment variables from the following Lambda function
+environment variables
+
+- `SECRETS_MANAGER_ARN`
+- Any environment variable prefixed with `LAMBDA_ENV_SECRETS_MANAGER_ARN_`.
+
+For example, you can configure the Lambda function to look up three different Secrets Manager entries by configuring the
+following environment variables on the function:
+
+```json
+{
+    "LAMBDA_ENV_SECRETS_MANAGER_ARN_ECR": "arn:aws:secretsmanager:us-east-1:************:secret:my-secrets-for-ecr-1SvgR7",
+    "LAMBDA_ENV_SECRETS_MANAGER_ARN_RDS": "arn:aws:secretsmanager:us-east-1:************:secret:my-secrets-for-db-1SvgR7",
+    "LAMBDA_ENV_SECRETS_MANAGER_ARN_APP": "arn:aws:secretsmanager:us-east-1:************:secret:my-secrets-for-app-1SvgR7"
+}
+```
+
+Note that if you are passing in multiple Secrets Manager entries and they contain duplicate keys, then the entrypoint
+will load the Secrets Manager entry passed in with `SECRETS_MANAGER_ARN` first, and then merge the additional entries in
+lexicographic order.
+
+For example, using the above example, the entrypoint will merge the variables in the following order:
+
+```
+SECRETS_MANAGER_ARN => LAMBDA_ENV_SECRETS_MANAGER_ARN_APP => LAMBDA_ENV_SECRETS_MANAGER_ARN_ECR => LAMBDA_ENV_SECRETS_MANAGER_ARN_RDS
+```
+
+If you wish to have more control over the ordering, insert a prefix on the suffix that you can use to control the
+ordering. E.g.:
+
+```
+SECRETS_MANAGER_ARN => LAMBDA_ENV_SECRETS_MANAGER_ARN_P0_RDS => LAMBDA_ENV_SECRETS_MANAGER_ARN_P1_ECR => LAMBDA_ENV_SECRETS_MANAGER_ARN_P3_APP
+```
+
 
 ## Support
 

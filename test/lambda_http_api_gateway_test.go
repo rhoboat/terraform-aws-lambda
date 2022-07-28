@@ -37,7 +37,7 @@ func TestLambdaHttpAPIGateway(t *testing.T) {
 		test_structure.SaveString(t, workingDir, "awsRegion", awsRegion)
 	})
 	uniqueID := test_structure.LoadString(t, workingDir, "uniqueID")
-	name := fmt.Sprintf("api-gateway-lambda-http-%s", strings.ToLower(uniqueID))
+	name := fmt.Sprintf("agw-http-%s", strings.ToLower(uniqueID))
 	awsRegion := test_structure.LoadString(t, workingDir, "awsRegion")
 	domainName := fmt.Sprintf("%s.%s", name, DefaultDomainNameForTest)
 

@@ -8,6 +8,7 @@ import (
 	"time"
 
 	awsgo "github.com/aws/aws-sdk-go/aws"
+	"github.com/gruntwork-io/go-commons/collections"
 	"github.com/gruntwork-io/terratest/modules/aws"
 	"github.com/gruntwork-io/terratest/modules/docker"
 	"github.com/gruntwork-io/terratest/modules/environment"
@@ -56,6 +57,7 @@ func testLambdaDocker(t *testing.T, portNum int, dockerType string) {
 	//os.Setenv("SKIP_delete_ecr", "true")
 
 	workingDir := test_structure.CopyTerraformFolderToTemp(t, "../", "examples/lambda-docker")
+	secretsManagerARNsPath := test_structure.FormatTestDataPath(workingDir, "secretsManagerARNs.json")
 
 	test_structure.RunTestStage(t, "setup", func() {
 		// A unique ID we can use to namespace resources so we don't clash with anything already in the AWS account or
@@ -84,19 +86,41 @@ func testLambdaDocker(t *testing.T, portNum int, dockerType string) {
 	dockerLambdaImg := fmt.Sprintf("%s:%s", repositoryUri, "v1")
 
 	defer test_structure.RunTestStage(t, "delete_secrets_manager", func() {
-		secretsManagerArn := test_structure.LoadString(t, workingDir, "SecretsManagerArn")
-		aws.DeleteSecret(t, awsRegion, secretsManagerArn, true)
+		var secretsManagerARNs map[string]string
+		test_structure.LoadTestData(t, secretsManagerARNsPath, &secretsManagerARNs)
+		for _, arn := range secretsManagerARNs {
+			aws.DeleteSecret(t, awsRegion, arn, true)
+		}
 	})
 	test_structure.RunTestStage(t, "create_secrets_manager", func() {
-		secretsManagerArn := aws.CreateSecretStringWithDefaultKey(
+		legacySecretsManagerArn := aws.CreateSecretStringWithDefaultKey(
 			t,
 			awsRegion,
-			name, name,
+			name, fmt.Sprintf("legacy-%s", name),
 			fmt.Sprintf(`{"SECRET_TOKEN": "%s"}`, uniqueID),
 		)
-		test_structure.SaveString(t, workingDir, "SecretsManagerArn", secretsManagerArn)
+		secretsManagerArnFirst := aws.CreateSecretStringWithDefaultKey(
+			t,
+			awsRegion,
+			name, fmt.Sprintf("first-%s", name),
+			fmt.Sprintf(`{"FIRST": "first-%s", "OVERRIDE": "first-%s"}`, uniqueID, uniqueID),
+		)
+		secretsManagerArnSecond := aws.CreateSecretStringWithDefaultKey(
+			t,
+			awsRegion,
+			name, fmt.Sprintf("second-%s", name),
+			fmt.Sprintf(`{"SECOND": "second-%s", "OVERRIDE": "second-%s"}`, uniqueID, uniqueID),
+		)
+
+		secretsManagerARNs := map[string]string{
+			"SECRETS_MANAGER_ARN":                      legacySecretsManagerArn,
+			"LAMBDA_ENV_SECRETS_MANAGER_ARN_P0_FIRST":  secretsManagerArnFirst,
+			"LAMBDA_ENV_SECRETS_MANAGER_ARN_P1_SECOND": secretsManagerArnSecond,
+		}
+		test_structure.SaveTestData(t, secretsManagerARNsPath, secretsManagerARNs)
 	})
-	secretsManagerArn := test_structure.LoadString(t, workingDir, "SecretsManagerArn")
+	var secretsManagerARNs map[string]string
+	test_structure.LoadTestData(t, secretsManagerARNsPath, &secretsManagerARNs)
 
 	test_structure.RunTestStage(t, "build_docker_image", func() {
 		otherOpts := []string{
@@ -143,13 +167,16 @@ func testLambdaDocker(t *testing.T, portNum int, dockerType string) {
 		runOpts := &docker.RunOptions{
 			Detach: true,
 			Remove: true,
-			EnvironmentVariables: []string{
-				"AWS_ACCESS_KEY_ID",
-				"AWS_SECRET_ACCESS_KEY",
-				"AWS_SESSION_TOKEN",
-				"AWS_SECRET_TOKEN",
-				fmt.Sprintf("SECRETS_MANAGER_ARN=%s", secretsManagerArn),
-			},
+			EnvironmentVariables: append(
+				[]string{
+					"AWS_ACCESS_KEY_ID",
+					"AWS_SECRET_ACCESS_KEY",
+					"AWS_SESSION_TOKEN",
+					"AWS_SECRET_TOKEN",
+					"ENTRYPOINT_LOG_LEVEL=debug",
+				},
+				collections.KeyValueStringSlice(secretsManagerARNs)...,
+			),
 			OtherOptions: []string{"-p", fmt.Sprintf("%d:8080", portNum)},
 		}
 		containerID := docker.RunAndGetID(t, dockerLambdaImg, runOpts)
@@ -174,10 +201,10 @@ func testLambdaDocker(t *testing.T, portNum int, dockerType string) {
 	terraformOptions := &terraform.Options{
 		TerraformDir: workingDir,
 		Vars: map[string]interface{}{
-			"name":                              name,
-			"aws_region":                        awsRegion,
-			"docker_lambda_image_uri":           dockerLambdaImg,
-			"docker_lambda_secrets_manager_arn": secretsManagerArn,
+			"name":                               name,
+			"aws_region":                         awsRegion,
+			"docker_lambda_image_uri":            dockerLambdaImg,
+			"docker_lambda_secrets_manager_arns": secretsManagerARNs,
 		},
 	}
 
@@ -206,7 +233,13 @@ func validateDockerLambdaResponse(t *testing.T, rawRespData, uniqueID string) {
 
 	var respToken struct {
 		SecretToken string `json:"secret_token"`
+		First       string `json:"first"`
+		Second      string `json:"second"`
+		Override    string `json:"override"`
 	}
 	require.NoError(t, json.Unmarshal([]byte(respData.Body), &respToken))
 	assert.Equal(t, respToken.SecretToken, uniqueID)
+	assert.Equal(t, respToken.First, fmt.Sprintf("first-%s", uniqueID))
+	assert.Equal(t, respToken.Second, fmt.Sprintf("second-%s", uniqueID))
+	assert.Equal(t, respToken.Override, fmt.Sprintf("second-%s", uniqueID))
 }

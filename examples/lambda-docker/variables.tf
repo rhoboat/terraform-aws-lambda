@@ -7,10 +7,9 @@ variable "docker_lambda_image_uri" {
   type        = string
 }
 
-variable "docker_lambda_secrets_manager_arn" {
-  description = "The ARN to an entry in Secrets Manager that contains key - value pairs to use for setting environment variables in the lambda container runtime."
-  type        = string
-  default     = null
+variable "docker_lambda_secrets_manager_arns" {
+  description = "Map of ARNs to an entry in Secrets Manager that contains key - value pairs to use for setting environment variables in the lambda container runtime. The key is the environment variable for the lambda entrypoint."
+  type        = map(string)
 }
 
 # ---------------------------------------------------------------------------------------------------------------------
