@@ -163,15 +163,23 @@ func processSecretsManagerEntries(ctx *cli.Context) (map[string]string, error) {
 	return envVars, nil
 }
 
-func getSecretsManagerAsEnvVars(secretsManagerARN string) (map[string]string, error) {
-	parsed, err := arn.Parse(secretsManagerARN)
-	if err != nil {
-		return nil, errors.WithStackTrace(err)
+// getSecretsManagerAsEnvVars retrieves the Secrets Manager entry referenced by the given input. If the given value is
+// not a valid ARN, we assume it is referencing a name and this routine will lookup the Secrets Manager entry in the
+// same region as the Lambda function.
+func getSecretsManagerAsEnvVars(secretsManagerARNOrName string) (map[string]string, error) {
+	var region string
+	if arn.IsARN(secretsManagerARNOrName) {
+		parsed, err := arn.Parse(secretsManagerARNOrName)
+		if err != nil {
+			return nil, errors.WithStackTrace(err)
+		}
+		region = parsed.Region
+	} else {
+		region = os.Getenv("AWS_REGION")
 	}
-	region := parsed.Region
 
 	opts := awscommons.NewOptions(region)
-	rawData, err := awscommons.GetSecretsManagerSecretString(opts, secretsManagerARN)
+	rawData, err := awscommons.GetSecretsManagerSecretString(opts, secretsManagerARNOrName)
 	if err != nil {
 		return nil, errors.WithStackTrace(err)
 	}

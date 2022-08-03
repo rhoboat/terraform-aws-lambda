@@ -28,3 +28,9 @@ variable "aws_region" {
   type        = string
   default     = "us-east-1"
 }
+
+variable "additional_environment_variables" {
+  description = "Additional environment variables to inject into the Lambda function."
+  type        = map(string)
+  default     = {}
+}

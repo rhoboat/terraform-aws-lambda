@@ -37,6 +37,10 @@ var (
 		".*registry service is unreachable.*":        "Failed to retrieve plugin due to transient network error.",
 
 		"the KMS key is invalid for CreateGrant": "https://github.com/terraform-providers/terraform-provider-aws/issues/4633",
+
+		// There is a mysterious eventual consistency error with linking API Gateway v2 and CloudWatch Log Group when
+		// they are managed together.
+		".*creating API Gateway v2 stage: BadRequestException: Cannot enable logging.*": "Failed to create API Gateway due to eventual consistency.",
 	}
 
 	regionsWithoutLambda = []string{

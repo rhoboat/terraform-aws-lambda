@@ -35,6 +35,7 @@ module "lambda" {
       ENTRYPOINT_LOG_LEVEL = "debug"
     },
     var.docker_lambda_secrets_manager_arns,
+    var.additional_environment_variables,
   )
 
   timeout     = 30

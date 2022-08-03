@@ -105,10 +105,14 @@ func testLambdaDocker(t *testing.T, portNum int, dockerType string) {
 			name, fmt.Sprintf("first-%s", name),
 			fmt.Sprintf(`{"FIRST": "first-%s", "OVERRIDE": "first-%s"}`, uniqueID, uniqueID),
 		)
+
+		// Track the second Secrets Manager entry name so that we can pass by name to the lambda runtime.
+		secondSecretName := fmt.Sprintf("second-%s", name)
+		test_structure.SaveString(t, workingDir, "secondSecretName", secondSecretName)
 		secretsManagerArnSecond := aws.CreateSecretStringWithDefaultKey(
 			t,
 			awsRegion,
-			name, fmt.Sprintf("second-%s", name),
+			name, secondSecretName,
 			fmt.Sprintf(`{"SECOND": "second-%s", "OVERRIDE": "second-%s"}`, uniqueID, uniqueID),
 		)
 
@@ -121,6 +125,7 @@ func testLambdaDocker(t *testing.T, portNum int, dockerType string) {
 	})
 	var secretsManagerARNs map[string]string
 	test_structure.LoadTestData(t, secretsManagerARNsPath, &secretsManagerARNs)
+	secondSecretName := test_structure.LoadString(t, workingDir, "secondSecretName")
 
 	test_structure.RunTestStage(t, "build_docker_image", func() {
 		otherOpts := []string{
@@ -198,6 +203,8 @@ func testLambdaDocker(t *testing.T, portNum int, dockerType string) {
 		validateDockerLambdaResponse(t, rawRespData, uniqueID)
 	})
 
+	// Override the second secrets manager env var name to reference by secret name instead of ARN to test lookup
+	// functionality.
 	terraformOptions := &terraform.Options{
 		TerraformDir: workingDir,
 		Vars: map[string]interface{}{
@@ -205,6 +212,9 @@ func testLambdaDocker(t *testing.T, portNum int, dockerType string) {
 			"aws_region":                         awsRegion,
 			"docker_lambda_image_uri":            dockerLambdaImg,
 			"docker_lambda_secrets_manager_arns": secretsManagerARNs,
+			"additional_environment_variables": map[string]string{
+				"LAMBDA_ENV_SECRETS_MANAGER_ARN_P1_SECOND": secondSecretName,
+			},
 		},
 	}
 
