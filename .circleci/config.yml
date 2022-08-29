@@ -43,7 +43,7 @@ install_gruntwork_utils: &install_gruntwork_utils
     # Use the Gruntwork Installer to install the gruntwork-module-circleci-helpers module from the current branch. This
     # is a somewhat self-referential way of eating our own dogfood: using a module in this repo to test the module in
     # this repo :)
-    curl -Ls https://raw.githubusercontent.com/gruntwork-io/gruntwork-installer/master/bootstrap-gruntwork-installer.sh | bash /dev/stdin --version "${GRUNTWORK_INSTALLER_VERSION}"
+    curl -Ls https://raw.githubusercontent.com/gruntwork-io/gruntwork-installer/main/bootstrap-gruntwork-installer.sh | bash /dev/stdin --version "${GRUNTWORK_INSTALLER_VERSION}"
     gruntwork-install --module-name "gruntwork-module-circleci-helpers" --repo "https://github.com/gruntwork-io/terraform-aws-ci" --tag "${MODULE_CI_VERSION}"
     gruntwork-install --binary-name "terratest_log_parser" --repo "https://github.com/gruntwork-io/terratest" --tag "${TERRATEST_LOG_PARSER_VERSION}"
     # We purposely don't pass in the go src path since "go get" doesn't work with local module references.
