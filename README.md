@@ -37,7 +37,7 @@ Most of our modules contain either:
 ### Using a Terraform Module
 
 To use a module in your Terraform templates, create a `module` resource and set its `source` field to the Git URL of
-this repo. You should also set the `ref` parameter so you're fixed to a specific version of this repo, as the `master`
+this repo. You should also set the `ref` parameter so you're fixed to a specific version of this repo, as the `main`
 branch may have backwards incompatible changes (see [module
 sources](https://www.terraform.io/docs/modules/sources.html)).
 

@@ -2,7 +2,7 @@
 
 This folder shows an example of how to package code with dependencies and build steps and then deploy it as a Lambda
 function using the `lambda` module. The actual Python code in `index.py` is a simple example that uses an external 
-library called [requests](http://docs.python-requests.org/en/master/) to make HTTP requests and returns the results. 
+library called [requests](https://pypi.org/project/requests/) to make HTTP requests and returns the results. 
 
 With AWS Lambda, your [deployment package](http://docs.aws.amazon.com/lambda/latest/dg/deployment-package-v2.html) 
 (zip file) must contain ALL of the dependencies for your app already bundled within it. Moreover, since Lambda 

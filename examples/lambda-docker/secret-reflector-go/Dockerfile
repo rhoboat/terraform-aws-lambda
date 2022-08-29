@@ -19,7 +19,7 @@ RUN apt-get -qq update \
     && apt-get -yqq install upx curl
 
 RUN --mount=type=secret,id=github-token \
-      curl -Ls https://raw.githubusercontent.com/gruntwork-io/gruntwork-installer/master/bootstrap-gruntwork-installer.sh | \
+      curl -Ls https://raw.githubusercontent.com/gruntwork-io/gruntwork-installer/main/bootstrap-gruntwork-installer.sh | \
         bash /dev/stdin --version 'v0.0.38' --no-sudo 'true' \
     && GITHUB_OAUTH_TOKEN="$(cat /run/secrets/github-token)" gruntwork-install \
       --repo "https://github.com/gruntwork-io/terraform-aws-lambda" \

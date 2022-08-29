@@ -17,7 +17,7 @@ RUN --mount=type=secret,id=github-token if [ -z "$(cat /run/secrets/github-token
 
 RUN apk add --no-cache jq bash sudo curl && echo "set disable_coredump false" > /etc/sudo.conf
 
-RUN --mount=type=secret,id=github-token curl -Ls https://raw.githubusercontent.com/gruntwork-io/gruntwork-installer/master/bootstrap-gruntwork-installer.sh | bash /dev/stdin --version v0.0.37 \
+RUN --mount=type=secret,id=github-token curl -Ls https://raw.githubusercontent.com/gruntwork-io/gruntwork-installer/main/bootstrap-gruntwork-installer.sh | bash /dev/stdin --version v0.0.37 \
     && GITHUB_OAUTH_TOKEN="$(cat /run/secrets/github-token)" gruntwork-install \
       --repo "https://github.com/gruntwork-io/terraform-aws-lambda" \
       --module-name "run-lambda-entrypoint" \

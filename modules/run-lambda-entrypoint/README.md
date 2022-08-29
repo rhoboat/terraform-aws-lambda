@@ -77,7 +77,7 @@ and use that to build + install this entrypoint script using the following `RUN`
 ```docker
 ARG terraform_aws_lambda_version=v0.19.0
 
-RUN curl -Ls https://raw.githubusercontent.com/gruntwork-io/gruntwork-installer/master/bootstrap-gruntwork-installer.sh | bash /dev/stdin --version v0.0.37 \
+RUN curl -Ls https://raw.githubusercontent.com/gruntwork-io/gruntwork-installer/main/bootstrap-gruntwork-installer.sh | bash /dev/stdin --version v0.0.37 \
     && gruntwork-install \
       --repo "https://github.com/gruntwork-io/terraform-aws-lambda" \
       --module-name "run-lambda-entrypoint" \
